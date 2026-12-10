@@ -181,6 +181,7 @@ section.sec { padding-block: 88px; }
 @keyframes buypulse { 0% { box-shadow: 0 0 0 0 rgba(198,255,26,.55), 0 8px 28px rgba(198,255,26,.28); } 70% { box-shadow: 0 0 0 14px rgba(198,255,26,0), 0 8px 28px rgba(198,255,26,.28); } 100% { box-shadow: 0 0 0 0 rgba(198,255,26,0), 0 8px 28px rgba(198,255,26,.28); } }
 @media (prefers-reduced-motion: reduce) { .btn.buy { animation: none; } }
 .buy-note { margin: 0 0 14px; color: #c6ff1a; font-family: var(--mono, monospace); font-size: 13px; letter-spacing: .04em; }
+#buy { scroll-margin-top: 80px; }
 .btn.big { font-size: 17px; padding: 16px 32px; min-height: 56px; }
 @media (max-width: 760px) { .final { padding-block: 64px; } .final .btn { width: 100%; } }
 
@@ -232,6 +233,7 @@ footer a { color: var(--muted); }
     <p class="claim">I type a prompt. <em>Claude designs the aircraft.</em></p>
     <p class="lede">Real drones and RC jets, modeled by AI in Fusion 360, checked in CFD and built to 3D-print. Follow every build from first prompt to first flight.</p>
     <div class="btns">
+      <a class="btn buy" href="#buy">Get STL</a>
       <a class="btn primary" href="https://www.instagram.com/topsecret.aero/" target="_blank" rel="noopener">Follow on Instagram</a>
       <a class="btn" href="https://kimhyunseok.gumroad.com/l/fieldmanual" target="_blank" rel="noopener">Get the Field Manual</a>
     </div>
@@ -259,7 +261,7 @@ footer a { color: var(--muted); }
   <div class="wrap">
     <div class="sec-h reveal"><span>02</span><h2>What Claude has built so far</h2></div>
 
-    <article class="feature reveal">
+    <article class="feature reveal" id="buy">
       <img class="shot" src="img/hero.jpg" alt="BLACKBIRD-5 tail-sitter quad in the 3D viewer with modeled streamlines" loading="lazy">
       <div class="body">
         <h3>BLACKBIRD-5</h3>
