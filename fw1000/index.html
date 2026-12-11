@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>if (!location.pathname.endsWith('/')) location.replace(location.pathname + '/' + location.search + location.hash);</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FW1000 Trainer</title>
+<meta name="claude:search" content="Spec sheet and interactive 3D view of the FW1000, a 1 m span 3D-printed electric RC trainer aircraft. A black model bay shows the white and red airframe with streamlines traced from an OpenFOAM CFD solution, a surface pressure view and moving control surfaces, followed by a numbered technical data sheet: geometry drawings, propulsion, mass and balance, flight-simulation performance, CFD results with charts, controls and printing. Styled like an aerospace data sheet.">
+<meta name="theme-color" content="#000000">
+<meta name="description" content="FW1000: a 1 m span, fully 3D-printed electric trainer. Interactive 3D view with OpenFOAM CFD streamlines, specs, mass and balance, simulated performance and CFD results.">
+<link rel="icon" href="../img/logo-64.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* VOICE  technical data sheet of a small aircraft, the same house look as the SPEED-QUAD TS5 and B-2 1:35 sheets
+   IDEA   black model bay with the live airframe and its CFD airflow, then a numbered type data sheet
+   PICTURE three.js model (decimated display mesh) with OpenFOAM streamlines, Cp skin and moving surfaces
+   COLOUR black ground, cool grey ink, stamp red #d0142c (also the aircraft's livery red), flow cyan
+   TYPE   Archivo wide (display) + IBM Plex Sans + IBM Plex Mono for labels and numbers
+   LAYOUT masthead, full-width viewer, 4 key figures, sticky chip nav, sections with a sticky side heading */
+:root {
+  color-scheme: dark;
+  --bg: #000000; --fg: #e7e9ec; --muted: #8c929b; --faint: #5b6068; --line: #1c1f24; --line2: #2c3037;
+  --accent: #d0142c; --accent-ink: #ff4458; --flow: #7fdcff; --white: #eeeeea;
+  --display: "Archivo", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.55; overflow-x: clip; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 20; background: var(--bg); }
+[hidden] { display: none !important; }
+a { color: inherit; }
+img, video { max-width: 100%; height: auto; display: block; }
+:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.wrap { max-width: 1120px; margin-inline: auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+.masthead { padding-block: 28px 18px; display: grid; gap: 14px; }
+.brandrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.stamp { display: inline-block; font-family: var(--mono); font-weight: 500; font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: var(--accent-ink); border: 1.5px solid var(--accent); padding: 5px 9px 4px; transform: rotate(-2deg); }
+.rev { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+h1 { font-family: var(--display); font-stretch: 125%; font-weight: 800; font-size: clamp(40px, 8.4vw, 92px); line-height: .92; letter-spacing: -.01em; margin: 6px 0 0; text-wrap: balance; }
+h1 .scale { color: var(--muted); font-weight: 500; }
+.lede { max-width: 64ch; color: var(--muted); font-size: 16px; margin: 0; }
+.status { font-family: var(--mono); font-size: 12px; color: var(--faint); letter-spacing: .04em; margin: 0; }
+
+.bay { border-block: 1px solid var(--line); }
+.viewer { position: relative; height: clamp(380px, 66vh, 740px); background: var(--bg); overflow: hidden; }
+.viewer canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.viewer canvas:active { cursor: grabbing; }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font-family: var(--mono); font-size: 13px; color: var(--muted); padding-inline: 24px; }
+.hud { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: 14px; max-width: calc(100% - 32px); display: grid; gap: 2px; pointer-events: none; font-family: var(--mono); font-size: 12px; }
+.hud b { font-weight: 500; color: var(--fg); letter-spacing: .06em; text-transform: uppercase; }
+.hud span { color: var(--muted); }
+.flowtag { position: absolute; top: 12px; left: max(16px, env(safe-area-inset-left, 0px)); display: flex; align-items: center; gap: 8px; pointer-events: none; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--flow); }
+.flowtag::before { content: ""; width: 18px; height: 2px; background: linear-gradient(90deg, transparent, var(--flow)); }
+.cpbar { position: absolute; top: 12px; right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 4px; pointer-events: none; font-family: var(--mono); font-size: 11px; color: var(--muted); width: 180px; }
+.cpbar i { display: block; height: 8px; border-radius: 1px; background: linear-gradient(90deg, #3b4cc0, #8db0fe, #dddddd, #f49a7b, #b40426); }
+.cpbar span { display: flex; justify-content: space-between; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 12px; }
+.toolbar button { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg); background: var(--bg); border: 1px solid var(--line2); border-radius: 2px; padding: 8px 12px; min-height: 36px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.toolbar button:hover { border-color: var(--muted); }
+.toolbar button[aria-pressed]::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 1px solid var(--faint); }
+.toolbar button[aria-pressed="true"] { border-color: var(--accent); }
+.toolbar button[aria-pressed="true"]::before { background: var(--accent-ink); border-color: var(--accent-ink); }
+.hint { font-family: var(--mono); font-size: 12px; color: var(--faint); margin-left: auto; }
+
+.figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: 26px 8px; }
+.fig { padding: 4px 18px 4px 16px; border-left: 1px solid var(--line2); display: grid; gap: 4px; }
+.fig:first-child { border-left: 0; padding-left: 0; }
+.fig .k { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.fig .v { font-family: var(--display); font-stretch: 112%; font-weight: 700; font-size: clamp(26px, 3.4vw, 38px); line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fig .v small { font-family: var(--mono); font-weight: 400; font-size: 14px; color: var(--muted); margin-left: 4px; }
+.fig .s { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
+
+.secnav { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; border-block: 1px solid var(--line); background: rgba(0, 0, 0, .86); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.secnav-in { position: relative; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-block: 10px; }
+.secnav-in::-webkit-scrollbar { display: none; }
+.secnav a { flex: none; font-family: var(--mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); text-decoration: none; padding: 7px 12px; border: 1px solid var(--line2); border-radius: 999px; }
+.secnav a .no { color: var(--faint); margin-right: 6px; }
+.secnav a:hover { color: var(--fg); border-color: var(--muted); }
+.secnav a[aria-current="location"] { color: var(--fg); border-color: var(--accent); background: rgba(208, 20, 44, .14); }
+.secnav a[aria-current="location"] .no { color: var(--accent-ink); }
+
+.sheet { padding-block: 0 16px; }
+.sec { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px 44px; padding-block: 38px 42px; border-top: 1px solid var(--line); scroll-margin-top: 56px; }
+.sec:first-child { border-top: 0; }
+.sec-h { position: sticky; top: 80px; align-self: start; display: grid; gap: 8px; justify-items: start; }
+.sec-h .no { font-family: var(--mono); font-size: 12px; letter-spacing: .12em; color: var(--accent-ink); }
+h2 { font-family: var(--display); font-stretch: 125%; font-weight: 700; font-size: 17px; line-height: 1.25; letter-spacing: .06em; text-transform: uppercase; margin: 0; }
+h3 { font-family: var(--display); font-stretch: 112%; font-weight: 700; font-size: clamp(22px, 2.6vw, 30px); line-height: 1.12; margin: 0; text-wrap: balance; }
+.tag { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; color: var(--muted); border: 1px solid var(--line2); border-radius: 999px; padding: 2px 9px; }
+.sec-b { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; }
+.items { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 0 32px; }
+.items.c2 { --cols: 2; } .items.c4 { --cols: 4; }
+.item { border-top: 1px solid var(--line2); padding: 14px 0 16px; display: grid; gap: 5px; align-content: start; min-width: 0; }
+.item.span2 { grid-column: span 2; }
+.item .k { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.item .v { font-family: var(--display); font-stretch: 106%; font-weight: 700; font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.item .v small { font-family: var(--mono); font-weight: 400; font-size: 13px; color: var(--muted); margin-left: 4px; }
+.item .d { font-size: 14px; line-height: 1.5; color: var(--muted); }
+.n { font-family: var(--mono); font-size: .95em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.note { color: var(--muted); font-size: 13.5px; margin: 0; max-width: 72ch; padding-left: 12px; border-left: 2px solid var(--line2); }
+.note.red { border-left-color: var(--accent); }
+.panel { border: 1px solid var(--line2); border-radius: 4px; padding: 18px; background: #060708; min-width: 0; }
+.panel-h { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+.p { margin: 0; color: var(--muted); max-width: 72ch; }
+
+.draw svg { display: block; width: 100%; height: auto; }
+.dr-body { fill: #15171b; stroke: #6b7078; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.dr-surf { fill: #24272d; stroke: #6b7078; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.dr-red { fill: rgba(208, 20, 44, .55); stroke: #ff4458; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.dr-line { fill: none; stroke: #5b6068; stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.dr-dim { fill: none; stroke: #8c929b; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.dr-t { font-family: var(--mono); font-size: 17px; fill: #c3c7cd; paint-order: stroke; stroke: #060708; stroke-width: 5px; }
+.dr-cg { fill: var(--accent-ink); }
+.dr-np { fill: var(--flow); }
+.dr-tc { font-family: var(--mono); font-size: 16px; fill: var(--accent-ink); paint-order: stroke; stroke: #060708; stroke-width: 5px; }
+.dr-tn { font-family: var(--mono); font-size: 16px; fill: var(--flow); paint-order: stroke; stroke: #060708; stroke-width: 5px; }
+
+.bars { margin: 0; padding: 0; list-style: none; display: grid; gap: 9px; }
+.bars li { display: grid; grid-template-columns: minmax(130px, 36%) minmax(0, 1fr) 70px; align-items: center; gap: 12px; font-size: 14px; }
+.bars .lbl { color: var(--muted); }
+.bars .track { height: 8px; background: var(--line); position: relative; border-radius: 1px; }
+.bars .fill { position: absolute; inset: 0 auto 0 0; border-radius: 1px; background: #8d939c; }
+.bars .fill.r { background: var(--accent); }
+.bars .val { font-family: var(--mono); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line2); }
+.total span { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.total b { font-family: var(--display); font-stretch: 112%; font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
+
+.gauge-track { position: relative; height: 12px; background: var(--line); border-radius: 2px; }
+.gauge-fill { position: absolute; top: 0; bottom: 0; }
+.gauge-mk { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--fg); }
+.gauge-scale { position: relative; height: 34px; margin-top: 8px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.gauge-scale span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; text-align: center; line-height: 1.3; }
+.checks { margin: 0; padding: 0; list-style: none; columns: 2 240px; column-gap: 28px; }
+.checks li { break-inside: avoid; display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line2); padding: 8px 0; font-size: 14px; }
+.checks em { font-style: normal; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.checks li.w em { color: var(--accent-ink); }
+
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.chart { position: relative; height: 280px; }
+.chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.chart text { font-family: var(--mono); font-size: 11px; fill: var(--muted); }
+.chart .t { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; fill: var(--fg); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin: 10px 0 0; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.big { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 24px; }
+.big div { border-top: 1px solid var(--accent); padding-top: 10px; display: grid; gap: 4px; }
+.big b { font-family: var(--display); font-stretch: 112%; font-size: clamp(26px, 3vw, 34px); line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.big span { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 10px; border-top: 1px solid var(--line2); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead th { font-family: var(--mono); font-weight: 400; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); border-top: 0; }
+tr.hl td { color: #fff; font-weight: 600; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+figure { margin: 0; min-width: 0; }
+figcaption { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+.plate { border: 1px solid var(--line2); border-radius: 4px; overflow: hidden; background: #fff; }
+.cmp { position: relative; aspect-ratio: 1200 / 733; border: 1px solid var(--line2); border-radius: 4px; overflow: hidden; touch-action: pan-y; cursor: ew-resize; }
+.cmp img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cmp .o { clip-path: inset(0 calc(100% - var(--p, 50%)) 0 0); }
+.cmp .ln { position: absolute; top: 0; bottom: 0; left: var(--p, 50%); width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .4); }
+.cmp .tg { position: absolute; top: 10px; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; background: rgba(0, 0, 0, .78); color: #fff; padding: 3px 8px; }
+#cmpr { width: 100%; accent-color: var(--accent); height: 32px; }
+.vid { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.vid video { width: 100%; aspect-ratio: 9 / 16; background: #111; border: 1px solid var(--line2); border-radius: 4px; }
+ul.todo { margin: 0; padding: 0; list-style: none; display: grid; }
+ul.todo li { border-top: 1px solid var(--line2); padding: 12px 0 12px 26px; position: relative; font-size: 15px; }
+ul.todo li::before { content: ""; position: absolute; left: 2px; top: 18px; width: 10px; height: 10px; border: 1px solid var(--muted); border-radius: 2px; }
+ul.todo li.done::before { background: var(--accent-ink); border-color: var(--accent-ink); }
+ul.todo li.done { color: var(--muted); }
+ul.dash { margin: 0; padding: 0; list-style: none; }
+ul.dash li { position: relative; padding: 3px 0 3px 18px; color: var(--muted); }
+ul.dash li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 8px; height: 1px; background: var(--muted); }
+.links { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; color: var(--fg); border: 1px solid var(--line2); border-radius: 2px; padding: 10px 14px; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); color: #fff; }
+.cta { border-top: 1px solid var(--line); background: radial-gradient(120% 160% at 0% 0%, rgba(208, 20, 44, .18), transparent 55%), #050506; }
+.cta-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 28px; padding-block: 36px; }
+.cta p { margin: 0; font-size: 16px; color: var(--muted); max-width: 58ch; }
+.cta p b { color: var(--fg); font-weight: 600; }
+.cta-btn { font-family: var(--mono); font-size: 13px; letter-spacing: .06em; text-decoration: none; white-space: nowrap; color: #fff; background: var(--accent); border-radius: 2px; padding: 12px 18px; }
+.cta-btn:hover { background: #e3203a; }
+footer { border-top: 1px solid var(--line); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-block: 22px 30px; }
+.foot p { margin: 0; font-family: var(--mono); font-size: 12px; color: var(--faint); }
+@media (max-width: 1000px) { .items.c4 { --cols: 2; } .big { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; } }
+@media (max-width: 860px) {
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; }
+  .fig:nth-child(3) { border-left: 0; padding-left: 0; }
+  .hint { margin-left: 0; width: 100%; }
+  .sec { grid-template-columns: minmax(0, 1fr); padding-block: 30px 34px; }
+  .sec-h { position: static; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+}
+@media (max-width: 600px) {
+  .viewer { height: clamp(320px, 56vh, 460px); }
+  .items, .items.c4 { --cols: 2; gap: 0 18px; }
+  .item.span2 { grid-column: 1 / -1; }
+  .item .v { font-size: 19px; }
+  .charts, .pair, .vid { grid-template-columns: minmax(0, 1fr); }
+  .vid video { max-width: 260px; }
+  .bars li { grid-template-columns: minmax(0, 1fr) 70px; row-gap: 6px; }
+  .bars .track { grid-column: 1 / -1; order: 3; }
+  .cpbar { width: 130px; }
+  table { font-size: 12.5px; } th, td { padding: 6px 5px; }
+  .cta-btn { flex: 1 1 100%; text-align: center; }
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+@media (prefers-reduced-motion: reduce) { .stamp { transform: none; } }
+</style>
+</head>
+<body>
+<header class="wrap masthead">
+  <div class="brandrow"><span class="stamp">Top Secret Aero</span><span class="rev">CAD rev. r3.3 · Dec 2026</span></div>
+  <h1>FW1000 <span class="scale">TRAINER</span></h1>
+  <p class="lede">A 1&nbsp;m span, high-wing electric trainer printed entirely in PLA: five-piece fuselage, a one-piece wing on a carbon spar held by four nylon bolts, and a 2207 motor on 4S. Designed in Fusion&nbsp;360, flown first in simulation and checked in CFD.</p>
+  <p class="status">Design complete · 29 printed parts exported · CFD and flight simulation done · not yet printed or flown</p>
+</header>
+
+<section class="bay" aria-label="3D model">
+  <div class="viewer" id="viewer">
+    <canvas id="scene" aria-label="Interactive 3D model of the FW1000 trainer with CFD streamlines"></canvas>
+    <div class="loading" id="loading">Loading 3D model…</div>
+    <div class="hud" id="hud" hidden><b id="hud-t"></b><span id="hud-d"></span></div>
+    <div class="flowtag" id="flowtag" hidden>Airflow · OpenFOAM, <span style="text-transform:none">α</span> 4°, 15 m/s</div>
+    <div class="cpbar" id="cpbar" hidden><span><span>Surface Cp</span><span>α 4°</span></span><i></i><span><span>−1.2</span><span>0</span><span>+1.0</span></span></div>
+  </div>
+  <div class="wrap toolbar" role="toolbar" aria-label="3D view controls">
+    <button id="btn-flow" type="button" aria-pressed="true">Airflow</button>
+    <button id="btn-cp" type="button" aria-pressed="false">Pressure</button>
+    <button id="btn-deflect" type="button" aria-pressed="false">Deflect controls</button>
+    <button id="btn-spin" type="button" aria-pressed="true">Spin prop</button>
+    <button id="btn-rotate" type="button" aria-pressed="true">Auto-rotate</button>
+    <button id="btn-reset" type="button">Reset view</button>
+    <span class="hint">Drag to orbit · scroll or pinch to zoom · point at a part for its name</span>
+  </div>
+</section>
+
+<section class="wrap figures" aria-label="Key figures">
+  <div class="fig"><span class="k">Span</span><span class="v">1025<small>mm</small></span><span class="s">1000 mm reference, tip caps added</span></div>
+  <div class="fig"><span class="k">All-up weight</span><span class="v">≈1241<small>g</small></span><span class="s">CAD estimate, 4S 1300 mAh</span></div>
+  <div class="fig"><span class="k">Top speed</span><span class="v">140<small>km/h</small></span><span class="s">39 m/s level, simulated</span></div>
+  <div class="fig"><span class="k">Static margin</span><span class="v">18.1<small>% MAC</small></span><span class="s">CFD L1 · design model 17.2 %</span></div>
+</section>
+
+<nav class="secnav" aria-label="Spec sheet sections">
+  <div class="wrap secnav-in">
+    <a href="#overview"><span class="no">01</span>Overview</a>
+    <a href="#geometry"><span class="no">02</span>Geometry</a>
+    <a href="#propulsion"><span class="no">03</span>Propulsion</a>
+    <a href="#mass"><span class="no">04</span>Mass &amp; balance</a>
+    <a href="#performance"><span class="no">05</span>Performance</a>
+    <a href="#cfd"><span class="no">06</span>CFD</a>
+    <a href="#controls"><span class="no">07</span>Controls</a>
+    <a href="#airframe"><span class="no">08</span>Airframe</a>
+    <a href="#next"><span class="no">09</span>Next steps</a>
+  </div>
+</nav>
+
+<main class="wrap sheet">
+  <section class="sec" id="overview" aria-labelledby="h-overview">
+    <header class="sec-h"><span class="no">01</span><h2 id="h-overview">Overview</h2></header>
+    <div class="sec-b">
+      <div class="items c4">
+        <div class="item span2"><span class="k">Type</span><span class="v">High-wing trainer</span><span class="d">Clark-Y wing with polyhedral tips, conventional tail, tractor prop. Stable and slow enough to learn on, quick enough to be fun.</span></div>
+        <div class="item span2"><span class="k">Construction</span><span class="v">100 % printed PLA</span><span class="d">Thin-wall printed shells with internal ribs, an 8 mm carbon spar through the wing and carbon pushrods to the tail.</span></div>
+        <div class="item"><span class="k">Power</span><span class="v">2207 · 4S</span><span class="d">AOS Supernova 1980KV, APC 6×4E</span></div>
+        <div class="item"><span class="k">Launch</span><span class="v">Hand launch</span><span class="d">No landing gear; belly landing</span></div>
+        <div class="item"><span class="k">Radio</span><span class="v">4 channels</span><span class="d">Ailerons, elevator, rudder, throttle; 4 × SG90</span></div>
+        <div class="item"><span class="k">Status</span><span class="v">Ready to print</span><span class="d">CAD, simulation and CFD done; first print and flight next</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="geometry" aria-labelledby="h-geometry">
+    <header class="sec-h"><span class="no">02</span><h2 id="h-geometry">Geometry</h2></header>
+    <div class="sec-b">
+      <div class="items c4">
+        <div class="item"><span class="k">Span</span><span class="v">1025<small>mm</small></span></div>
+        <div class="item"><span class="k">Length</span><span class="v">1058<small>mm</small></span><span class="d">Spinner to tail cone</span></div>
+        <div class="item"><span class="k">Wing area</span><span class="v">18.2<small>dm²</small></span></div>
+        <div class="item"><span class="k">MAC</span><span class="v">184<small>mm</small></span></div>
+        <div class="item"><span class="k">Aspect ratio</span><span class="v">5.5</span></div>
+        <div class="item"><span class="k">Airfoil</span><span class="v">Clark-Y</span><span class="d">Incidence +1.5°, root chord 205 mm</span></div>
+        <div class="item"><span class="k">Dihedral</span><span class="v">Tips only</span><span class="d">Outer 140 mm per side at about 8°</span></div>
+        <div class="item"><span class="k">Tail</span><span class="v">NACA 0008 / 0009</span><span class="d">Stab 380 mm span, fin 155 mm tall</span></div>
+      </div>
+      <figure class="panel draw"><p class="panel-h">Top view · mm</p><svg id="dr-top" viewBox="-90 -600 1210 1200" role="img" aria-label="Top view drawing with span, length, aileron and elevator positions and the balance point"></svg>
+        <figcaption><span style="color:var(--accent-ink)">●</span> target CG, 55 mm behind the root leading edge (27 % MAC) · <span style="color:var(--flow)">●</span> neutral point from CFD, 84 mm · red: livery red parts</figcaption></figure>
+      <figure class="panel draw"><p class="panel-h">Side view · mm</p><svg id="dr-side" viewBox="-90 -40 1210 320" role="img" aria-label="Side view drawing with height and length"></svg></figure>
+    </div>
+  </section>
+
+  <section class="sec" id="propulsion" aria-labelledby="h-propulsion">
+    <header class="sec-h"><span class="no">03</span><h2 id="h-propulsion">Propulsion</h2></header>
+    <div class="sec-b">
+      <div class="items c4">
+        <div class="item span2"><span class="k">Motor</span><span class="v">AOS Supernova 2207 1980KV</span><span class="d">31 g; on a printed 11 g wedge mount with built-in down- and side-thrust</span></div>
+        <div class="item"><span class="k">Propeller</span><span class="v">APC 6×4E</span></div>
+        <div class="item"><span class="k">ESC</span><span class="v">35–45 A</span></div>
+        <div class="item"><span class="k">Battery</span><span class="v">4S 1300<small>mAh</small></span><span class="d">160 g, in the nose trough under a magnetic hatch</span></div>
+        <div class="item"><span class="k">Static thrust</span><span class="v">1297<small>g</small></span><span class="d">Simulated</span></div>
+        <div class="item"><span class="k">Thrust / weight</span><span class="v">1.07</span><span class="d">At 1215 g</span></div>
+        <div class="item"><span class="k">Cruise power</span><span class="v">29<small>W</small></span><span class="d">1.9 A at 15 m/s</span></div>
+      </div>
+      <p class="note">Propeller and ESC masses are assumptions, and the battery is a typical 4S 1300 mAh pack (160 g). Weigh the real parts before balancing.</p>
+    </div>
+  </section>
+
+  <section class="sec" id="mass" aria-labelledby="h-mass">
+    <header class="sec-h"><span class="no">04</span><h2 id="h-mass">Mass &amp; balance</h2><span class="tag">CAD estimate</span></header>
+    <div class="sec-b">
+      <div class="panel">
+        <div class="total"><span>All-up weight</span><b>1241 g</b></div>
+        <ul class="bars" id="massbars"></ul>
+      </div>
+      <div class="items c4">
+        <div class="item"><span class="k">Target CG</span><span class="v">55<small>mm</small></span><span class="d">Behind the root LE, 27 % MAC</span></div>
+        <div class="item"><span class="k">CAD CG</span><span class="v">57.4<small>mm</small></span><span class="d">2.4 mm aft: move the pack forward</span></div>
+        <div class="item"><span class="k">Neutral point</span><span class="v">84<small>mm</small></span><span class="d">CFD (VLM 88 mm)</span></div>
+        <div class="item"><span class="k">Wing loading</span><span class="v">68<small>g/dm²</small></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="performance" aria-labelledby="h-performance">
+    <header class="sec-h"><span class="no">05</span><h2 id="h-performance">Performance</h2><span class="tag">simulated</span></header>
+    <div class="sec-b">
+      <h3>18 of 19 flight tests pass; the stall needs height</h3>
+      <p class="p">A JSBSim model built from the CAD geometry and mass properties was flown through an automatic test card at 1215&nbsp;g, 2&nbsp;% lighter than the current CAD weight.</p>
+      <div class="panel">
+        <p class="panel-h">Speed envelope · m/s</p>
+        <div class="gauge-track" id="gauge"></div>
+        <div class="gauge-scale" id="gscale"></div>
+      </div>
+      <div class="items c4">
+        <div class="item"><span class="k">Stall</span><span class="v">9.7<small>m/s</small></span><span class="d">1 g, CLmax 1.12</span></div>
+        <div class="item"><span class="k">Best glide</span><span class="v">12.5<small>L/D</small></span><span class="d">At 13.3 m/s; min sink 0.96 m/s</span></div>
+        <div class="item"><span class="k">Climb</span><span class="v">13.6<small>m/s</small></span><span class="d">Full power at 23 m/s</span></div>
+        <div class="item"><span class="k">Endurance</span><span class="v">32<small>min</small></span><span class="d">Cruise at 15 m/s, 80 % of the pack</span></div>
+        <div class="item"><span class="k">Roll rate</span><span class="v">155<small>°/s</small></span><span class="d">Full aileron</span></div>
+        <div class="item"><span class="k">Hand launch</span><span class="v">+27<small>m</small></span><span class="d">In 10 s from 11 m/s, hands off</span></div>
+        <div class="item"><span class="k">Short period</span><span class="v">ζ 0.75</span><span class="d">7.7 rad/s</span></div>
+        <div class="item"><span class="k">Dutch roll</span><span class="v">ζ 0.12</span><span class="d">Period 1.67 s</span></div>
+      </div>
+      <ul class="checks" id="checks"></ul>
+      <p class="note red">The one warning: after a stall at 8.1 m/s with the stick released, the model recovers in 0.5 s but drops its nose and loses about 17 m. Trim and test stalls with plenty of height.</p>
+    </div>
+  </section>
+
+  <section class="sec" id="cfd" aria-labelledby="h-cfd">
+    <header class="sec-h"><span class="no">06</span><h2 id="h-cfd">CFD</h2><span class="tag">OpenFOAM</span></header>
+    <div class="sec-b">
+      <h3>Static margin 18.1 %, within 1 point of the design model</h3>
+      <p class="p">Steady RANS (simpleFoam, k-ω SST) on a half model at 15&nbsp;m/s, Re 1.84×10⁵, two meshes: L0 with 1.26 million cells and L1 with 2.49 million. Doubling the cells moved the static margin by 0.3 points. The streamlines and the pressure skin in the 3D view above come from the L1 solution at α&nbsp;4°.</p>
+      <div class="big">
+        <div><b>18.1 %</b><span>Static margin, L1</span></div>
+        <div><b>4.14 /rad</b><span>Lift slope (VLM 4.70)</span></div>
+        <div><b>3.1°</b><span>Trim α · CL 0.61 · ≈13 m/s</span></div>
+        <div><b>10.8</b><span>L/D at α 4°</span></div>
+      </div>
+      <div>
+        <div class="charts"><div class="chart" id="ch-cl"></div><div class="chart" id="ch-cm"></div></div>
+        <p class="legend"><span><i style="background:var(--accent-ink)"></i>CFD L1</span><span><i style="background:#ff9aa5"></i>CFD L0</span><span><i style="background:var(--fg);border-radius:0;height:2px;width:16px;vertical-align:3px"></i>Design model (VLM)</span></p>
+      </div>
+      <div class="scroll"><table>
+        <thead><tr><th>Mesh</th><th>Cells</th><th>CL 0°</th><th>CL 4°</th><th>CD 0°</th><th>CD 4°</th><th>Cm 0°</th><th>Cm 4°</th><th>CLα</th><th>SM %</th></tr></thead>
+        <tbody id="tbl"></tbody>
+      </table></div>
+      <p class="note">Moments about the design CG. Drag is fully turbulent, so it reads high for a wing with long laminar runs at this Reynolds number. With two meshes only, the uncertainty is about ±1 point on SM, ±15–20 % on CL and ±9 % on CD.</p>
+      <div class="pair">
+        <figure>
+          <div class="cmp" id="cmp"><img src="img/new_U_wing.webp" alt="Velocity around the wing section on the improved mesh"><img class="o" src="img/old_U_wing.webp" alt="Velocity around the wing section on the first mesh, with a slow region over the rear upper surface"><span class="ln"></span><span class="tg" style="left:10px">First mesh</span><span class="tg" style="right:10px">Improved mesh</span></div>
+          <input id="cmpr" type="range" min="0" max="100" value="50" aria-label="Comparison divider">
+          <figcaption>Section at y = 0.25 m, α 4°, 0–20 m/s. The first mesh lost its boundary layers at the leading edge and grew a false separation over the rear upper surface; drag the divider to compare.</figcaption>
+        </figure>
+        <figure>
+          <div class="plate"><img src="img/new_U_wake.webp" alt="Wake cross-section at the tail" width="1200" height="733"></div>
+          <figcaption>Wake at the tail. The tip-vortex cores sit at y ≈ 0.51 m, far outside the stabiliser tips at 0.19 m, and the wing wake passes above the stabiliser.</figcaption>
+        </figure>
+      </div>
+      <div class="vid">
+        <video src="img/reel.mp4" controls muted playsinline loop preload="metadata" aria-label="22-second CFD visualisation"></video>
+        <div style="display:grid;gap:14px;align-content:start">
+          <p class="panel-h" style="margin:0">CFD reel · 22 s</p>
+          <p class="p">Surface Cp orbit, streamlines and tip vortices, a sweep of velocity sections, then the whole flow from above. Same L1 α 4° solution.</p>
+          <figure><div class="plate"><img src="img/new_mesh_wing_le.webp" alt="Boundary-layer mesh wrapping the wing leading edge" width="1200" height="733"></div><figcaption>Six prism layers wrap the leading edge; mean wing y+ 4.9.</figcaption></figure>
+          <p class="panel-h" style="margin:4px 0 0">Not covered yet</p>
+          <ul class="dash"><li>Stall angle and CLmax (α above 8° not run)</li><li>Laminar bubbles and absolute drag (no transition model)</li><li>Prop wash and control deflections</li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="controls" aria-labelledby="h-controls">
+    <header class="sec-h"><span class="no">07</span><h2 id="h-controls">Controls</h2></header>
+    <div class="sec-b">
+      <div class="items c4">
+        <div class="item"><span class="k">Ailerons</span><span class="v">±15°</span><span class="d">y 150–350 mm, 25 % chord, V-bevel nose</span></div>
+        <div class="item"><span class="k">Elevator</span><span class="v">±20°</span><span class="d">Two halves on a Ø2 mm joiner</span></div>
+        <div class="item"><span class="k">Rudder</span><span class="v">±25°</span><span class="d">Red, full height of the fin</span></div>
+        <div class="item"><span class="k">Servos</span><span class="v">4 × SG90</span><span class="d">Two in the wing, two in the fuselage</span></div>
+        <div class="item span2"><span class="k">Hinges</span><span class="v">17 CA flat hinges</span><span class="d">Slots printed into both sides; the ailerons have hinge anchor pads inside</span></div>
+        <div class="item span2"><span class="k">Horns</span><span class="v">Through-bolt printed horns</span><span class="d">M2 × 2 with a printed backplate</span></div>
+      </div>
+      <p class="note">Use the Deflect controls button in the 3D view to see the surfaces move.</p>
+    </div>
+  </section>
+
+  <section class="sec" id="airframe" aria-labelledby="h-airframe">
+    <header class="sec-h"><span class="no">08</span><h2 id="h-airframe">Airframe</h2></header>
+    <div class="sec-b">
+      <div class="items c4">
+        <div class="item"><span class="k">Printed parts</span><span class="v">29</span><span class="d">886 g of PLA (CAD)</span></div>
+        <div class="item"><span class="k">Largest part</span><span class="v">240<small>mm</small></span><span class="d">Needs a 256 mm bed</span></div>
+        <div class="item"><span class="k">Fuselage</span><span class="v">5 sections</span><span class="d">Joined with 10 mm collars</span></div>
+        <div class="item"><span class="k">Wing</span><span class="v">5 + 2 pieces</span><span class="d">Centre, mids, tips and two ailerons</span></div>
+        <div class="item span2"><span class="k">Wing mount</span><span class="v">4 × M4 nylon bolts</span><span class="d">Into captive nuts in the fuselage saddle; the wing seats with a 0.1 mm gap</span></div>
+        <div class="item span2"><span class="k">Spar</span><span class="v">Carbon tube 8 × 6 mm</span><span class="d">720 mm, through centre and mid sections</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="next" aria-labelledby="h-next">
+    <header class="sec-h"><span class="no">09</span><h2 id="h-next">Next steps</h2></header>
+    <div class="sec-b">
+      <ul class="todo">
+        <li class="done">CAD r3.3: aileron skin fix, four wing bolts, wing saddle</li>
+        <li class="done">Flight simulation and CFD on two meshes</li>
+        <li>Print all 29 parts and weigh them</li>
+        <li>Weigh the battery, ESC and prop; balance at 55 mm</li>
+        <li>Range check, then the first hand launch</li>
+        <li>CFD with a transition model for drag, and α 8° and above for the stall</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<section class="cta" aria-label="Build it">
+  <div class="wrap cta-in">
+    <p><b>This airframe hasn't flown yet.</b> First print and first hand launch are next. More aircraft, drones and props from the same workshop are on the hub.</p>
+    <a class="cta-btn" href="../">All Top Secret Aero builds</a>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot">
+    <span class="stamp">Top Secret Aero</span>
+    <p>FW1000 TRAINER · CAD r3.3 · Dec 2026 · figures from Fusion 360, JSBSim and OpenFOAM</p>
+  </div>
+</footer>
+
+<script>
+{
+// ---------- section nav
+const links = Array.from(document.querySelectorAll('.secnav a'));
+const row = document.querySelector('.secnav-in');
+if (links.length && 'IntersectionObserver' in window) {
+  const byId = new Map(links.map(a => [a.hash.slice(1), a]));
+  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const io = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      const a = e.isIntersecting && byId.get(e.target.id);
+      if (!a || a.hasAttribute('aria-current')) continue;
+      links.forEach(l => l.removeAttribute('aria-current'));
+      a.setAttribute('aria-current', 'location');
+      row.scrollTo({ left: a.offsetLeft - (row.clientWidth - a.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' });
+    }
+  }, { rootMargin: '-35% 0px -60% 0px' });
+  document.querySelectorAll('.sheet .sec').forEach(s => io.observe(s));
+}
+
+// ---------- drawings (CAD mm; x aft from the firewall face, y right, z up)
+const W = [[0, 368, 204.82], [120, 368, 204.82], [360, 377.63, 167.06], [500, 383.25, 145.04]];
+const FUS = [[0, 58, 27, 83], [65, 70, 16, 88], [165, 76, 5, 92], [250, 78, 0, 94], [368, 78, 0, 94], [468, 78, 0, 94], [573, 74, 2, 92], [638, 62, 8, 84], [743, 48, 16, 72], [869, 32, 24, 60], [1008, 20, 34, 50]];
+const le = y => { for (let i = 1; i < W.length; i++) if (y <= W[i][0]) { const t = (y - W[i - 1][0]) / (W[i][0] - W[i - 1][0]); return [W[i - 1][1] + t * (W[i][1] - W[i - 1][1]), W[i - 1][2] + t * (W[i][2] - W[i - 1][2])]; } return [W[3][1], W[3][2]]; };
+const pth = pts => 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L') + ' Z';
+const dim = (x1, y1, x2, y2, t, ox, oy, vert) => `<line class="dr-dim" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><line class="dr-dim" x1="${x1 - (vert ? 8 : 0)}" y1="${y1 - (vert ? 0 : 8)}" x2="${x1 + (vert ? 8 : 0)}" y2="${y1 + (vert ? 0 : 8)}"/><line class="dr-dim" x1="${x2 - (vert ? 8 : 0)}" y1="${y2 - (vert ? 0 : 8)}" x2="${x2 + (vert ? 8 : 0)}" y2="${y2 + (vert ? 0 : 8)}"/><text class="dr-t" x="${(x1 + x2) / 2 + ox}" y="${(y1 + y2) / 2 + oy}" text-anchor="middle">${t}</text>`;
+{
+  // top view: x right (nose left), y down = right wing
+  const half = s => { const a = [[368, 0]]; for (const w of W) a.push([w[1], s * w[0]]); a.push([386, s * 512.5]); a.push([526, s * 512.5]); for (const w of [...W].reverse()) a.push([w[1] + w[2], s * w[0]]); return a; };
+  const tipZone = s => { const [l, c] = le(360); return [[l, s * 360], [383.25, s * 500], [386, s * 512.5], [526, s * 512.5], [528.3, s * 500], [l + c, s * 360]]; };
+  const ail = s => { const a = [], b = []; for (const y of [150, 350]) { const [l, c] = le(y); a.push([l + 0.755 * c, s * y]); b.push([l + c, s * y]); } return [a[0], a[1], b[1], b[0]]; };
+  const fus = [...FUS.map(f => [f[0], -f[1] / 2]), ...[...FUS].reverse().map(f => [f[0], f[1] / 2])];
+  const stab = s => [[869, 0], [869, s * 4], [874, s * 190], [974, s * 190], [989, 0]];
+  const elev = s => [[934, s * 16], [928.6, s * 187], [974, s * 187], [989, s * 16]];
+  const cg = 368 + 55, np = 368 + 84;
+  let g = `<path class="dr-surf" d="${pth(stab(1))}"/><path class="dr-surf" d="${pth(stab(-1))}"/><path class="dr-line" d="${pth(elev(1))}"/><path class="dr-line" d="${pth(elev(-1))}"/>`;
+  g += `<path class="dr-body" d="${pth(fus)}"/><rect class="dr-red" x="-50" y="-17" width="25" height="34" rx="12"/><line class="dr-body" x1="-32" y1="-76" x2="-32" y2="76" style="stroke-width:3"/>`;
+  g += `<path class="dr-surf" d="${pth(half(1))}"/><path class="dr-surf" d="${pth(half(-1))}"/><path class="dr-red" d="${pth(tipZone(1))}"/><path class="dr-red" d="${pth(tipZone(-1))}"/><path class="dr-line" d="${pth(ail(1))}"/><path class="dr-line" d="${pth(ail(-1))}"/>`;
+  g += `<line class="dr-line" x1="${368 + 57.5}" y1="-360" x2="${368 + 57.5}" y2="360"/>`;
+  g += `<circle class="dr-cg" cx="${cg}" cy="0" r="9"/><circle class="dr-np" cx="${np}" cy="0" r="7"/><text class="dr-tc" x="${cg - 14}" y="-24" text-anchor="end">CG</text><text class="dr-tn" x="${np + 14}" y="-24">NP</text>`;
+  g += dim(300, -512.5, 300, 512.5, '1025', -34, 6, true) + dim(-50, 560, 1008, 560, '1058', 0, 26, false) + dim(1040, -190, 1040, 190, '380', 0, 0, true).replace('text-anchor="middle"', 'text-anchor="start"').replace(`x="${1040}"`, 'x="1052"');
+  g += `<text class="dr-t" x="${le(250)[0] + 0.88 * le(250)[1]}" y="${250 + 6}" text-anchor="middle">aileron</text><text class="dr-t" x="955" y="${100 + 6}" text-anchor="middle">elev.</text><text class="dr-t" x="${368 + 57.5}" y="-372" text-anchor="middle">spar</text>`;
+  document.getElementById('dr-top').innerHTML = g;
+}
+{
+  // side view: x right, z up -> svg y = -z (shifted)
+  const Y = z => 240 - z;
+  const up = FUS.map(f => [f[0], Y(f[3])]), lo = [...FUS].reverse().map(f => [f[0], Y(f[2])]);
+  const fin = [[858, Y(61)], [913, Y(216)], [988, Y(216)], [988, Y(61)]];
+  const rud = [[930, Y(65)], [954, Y(214)], [988, Y(214)], [988, Y(65)]];
+  let g = `<path class="dr-surf" d="${pth(fin)}"/><path class="dr-red" d="${pth(rud)}"/>`;
+  g += `<path class="dr-body" d="${pth([...up, ...lo])}"/>`;
+  g += `<path class="dr-surf" d="M368 ${Y(96)} C 372 ${Y(110)}, 420 ${Y(118)}, 470 ${Y(112)} S 560 ${Y(95)}, 573 ${Y(90)} L 573 ${Y(89)} C 520 ${Y(91)}, 420 ${Y(90)}, 368 ${Y(94)} Z"/>`;
+  g += `<rect class="dr-surf" x="869" y="${Y(46)}" width="120" height="8"/><rect class="dr-red" x="-50" y="${Y(70)}" width="25" height="32" rx="12"/><line class="dr-body" x1="-32" y1="${Y(130)}" x2="-32" y2="${Y(-22)}" style="stroke-width:3"/>`;
+  g += dim(1030, Y(-0.6), 1030, Y(216), '217', 34, 6, true) + dim(-50, Y(-22) + 26, 1008, Y(-22) + 26, '1058', 0, 26, false);
+  g += `<text class="dr-t" x="470" y="${Y(122)}" text-anchor="middle">wing +1.5°</text><text class="dr-t" x="150" y="${Y(103)}" text-anchor="middle">hatch</text>`;
+  document.getElementById('dr-side').innerHTML = g;
+}
+
+// ---------- mass bars
+const MASS = [['Printed airframe (PLA)', 866, 1], ['Battery 4S 1300', 160], ['Motor, prop, ESC', 66], ['Hinges, bolts, magnets, wiring, glue', 56], ['Servos and receiver', 48], ['Carbon spar, joiners, pushrods', 45]];
+document.getElementById('massbars').innerHTML = MASS.map(m => `<li><span class="lbl">${m[0]}</span><span class="track"><span class="fill${m[2] ? ' r' : ''}" style="width:${(m[1] / 866 * 100).toFixed(1)}%"></span></span><span class="val">${m[1]} g</span></li>`).join('');
+
+// ---------- speed envelope 0..45 m/s
+{
+  const S = v => (v / 45 * 100).toFixed(2) + '%';
+  document.getElementById('gauge').innerHTML = `<span class="gauge-fill" style="left:${S(9.7)};width:${S(39 - 9.7)};background:linear-gradient(90deg,rgba(54,200,255,.25),rgba(54,200,255,.85))"></span><span class="gauge-fill" style="left:${S(13)};width:${S(2)};background:rgba(234,250,255,.9)"></span>` +
+    [[9.7], [12.7], [39]].map(m => `<span class="gauge-mk" style="left:${S(m[0])}"></span>`).join('');
+  document.getElementById('gscale').innerHTML = [[0, '0'], [9.7, 'stall<br>9.7'], [14, 'cruise<br>13–15'], [23.3, 'best climb<br>23'], [39, 'max<br>39']].map(t => `<span style="left:${S(t[0])}${t[0] === 0 ? ';transform:none' : ''}">${t[1]}</span>`).join('');
+}
+
+// ---------- test card
+const CHECKS = [['Static margin 17.2 % MAC'], ['Directional stability Cnβ 0.063'], ['Dihedral effect Clβ −0.063'], ['Cruise trim, elevator 1.2°'], ['Slowest trim 13 m/s'], ['Endurance 32 min'], ['Short period ζ 0.75'], ['Phugoid ζ 0.09'], ['Dutch roll ζ 0.12'], ['Roll mode 0.09 s'], ['Spiral, doubles in 33 s'], ['Hand launch, hands off'], ['Thrust/weight 1.07'], ['Pitch doublet settles 0.45 s'], ['Roll rate 155°/s'], ['Rudder-only turn'], ['Climb 13.6 m/s'], ['JSBSim climb cross-check'], ['Stall recovery', 1]];
+document.getElementById('checks').innerHTML = CHECKS.map(c => `<li${c[1] ? ' class="w"' : ''}><span>${c[0]}</span><em>${c[1] ? 'Warn' : 'Pass'}</em></li>`).join('');
+
+// ---------- CFD table and charts
+const RUNS = [{ n: 'CFD L1, improved', c: '2.49 M', cl: [.388, .677], cd: [.0416, .0624], cm: [.0407, -.0117], cla: 4.14, sm: 18.1, hl: 1 },
+              { n: 'CFD L0, improved', c: '1.26 M', cl: [.363, .642], cd: [.0402, .0606], cm: [.0417, -.0081], cla: 4.00, sm: 17.8 },
+              { n: 'Design model (VLM)', c: '–', cl: [.442, .770], cd: null, cm: [.0327, -.0236], cla: 4.70, sm: 17.2 }];
+const f = (v, d) => v.toFixed(d).replace('-', '−');
+document.getElementById('tbl').innerHTML = RUNS.map(r => `<tr${r.hl ? ' class="hl"' : ''}><td>${r.n}</td><td>${r.c}</td><td>${f(r.cl[0], 3)}</td><td>${f(r.cl[1], 3)}</td><td>${r.cd ? f(r.cd[0], 4) : '–'}</td><td>${r.cd ? f(r.cd[1], 4) : '–'}</td><td>${f(r.cm[0], 4)}</td><td>${f(r.cm[1], 4)}</td><td>${f(r.cla, 2)}</td><td>${f(r.sm, 1)}</td></tr>`).join('');
+const RAD = Math.PI / 180;
+const charts = [];
+function chart(id, title, key, vlm, y0, y1, ticks) {
+  const box = document.getElementById(id);
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  box.appendChild(s);
+  const draw = () => {
+    const Wd = box.clientWidth, H = box.clientHeight, m = { l: 46, r: 12, t: 26, b: 28 };
+    const X = a => m.l + (a + 2) / 10 * (Wd - m.l - m.r), Yc = v => m.t + (y1 - v) / (y1 - y0) * (H - m.t - m.b);
+    let g = '';
+    for (const a of [-2, 0, 2, 4, 6, 8]) g += `<line x1="${X(a)}" x2="${X(a)}" y1="${m.t}" y2="${H - m.b}" stroke="#1c1f24"/>` + (Wd > 360 || a % 4 === 0 ? `<text x="${X(a)}" y="${H - m.b + 17}" text-anchor="middle">${a}°</text>` : '');
+    for (const v of ticks) g += `<line x1="${m.l}" x2="${Wd - m.r}" y1="${Yc(v)}" y2="${Yc(v)}" stroke="${v === 0 ? '#5b6068' : '#1c1f24'}"/><text x="${m.l - 6}" y="${Yc(v) + 4}" text-anchor="end">${String(v).replace('-', '−')}</text>`;
+    g += `<line x1="${X(-2)}" y1="${Yc(vlm(-2))}" x2="${X(8)}" y2="${Yc(vlm(8))}" stroke="#e7e9ec" stroke-width="1.6"/>`;
+    for (const [r, c] of [[RUNS[1], '#ff9aa5'], [RUNS[0], '#ff4458']]) {
+      const p = [0, 4].map((a, i) => [X(a), Yc(r[key][i])]);
+      g += `<line x1="${p[0][0]}" y1="${p[0][1]}" x2="${p[1][0]}" y2="${p[1][1]}" stroke="${c}" stroke-width="2"/>` + p.map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="5" fill="${c}"/>`).join('');
+    }
+    if (key === 'cm') g += `<line x1="${X(3.1)}" x2="${X(3.1)}" y1="${Yc(0) - 7}" y2="${Yc(0) + 7}" stroke="#ff4458" stroke-width="2"/><text x="${X(3.1) + 8}" y="${Yc(0) - 10}">trim 3.1°</text>`;
+    g += `<text class="t" x="${m.l}" y="14">${title}</text>`;
+    s.setAttribute('viewBox', `0 0 ${Wd} ${H}`);
+    s.innerHTML = g;
+  };
+  const ro = new ResizeObserver(draw); ro.observe(box); charts.push(ro);
+}
+chart('ch-cl', 'LIFT COEFFICIENT CL', 'cl', a => .4424 + 4.6957 * a * RAD, 0, 1.2, [0, .4, .8, 1.2]);
+chart('ch-cm', 'PITCHING MOMENT CM ABOUT CG', 'cm', a => .0327 - .8071 * a * RAD, -.1, .08, [-.1, -.05, 0, .05]);
+
+// ---------- compare slider
+const cmp = document.getElementById('cmp'), cr = document.getElementById('cmpr');
+const setP = v => cmp.style.setProperty('--p', v + '%');
+cr.addEventListener('input', () => setP(cr.value));
+let cdn = false;
+const mv = e => { const r = cmp.getBoundingClientRect(); const v = Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100)); cr.value = v; setP(v); };
+cmp.addEventListener('pointerdown', e => { cdn = true; cmp.setPointerCapture(e.pointerId); mv(e); });
+cmp.addEventListener('pointermove', e => { if (cdn) mv(e); });
+cmp.addEventListener('pointerup', () => { cdn = false; });
+}
+</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const viewer = document.getElementById('viewer');
+const canvas = document.getElementById('scene');
+const loading = document.getElementById('loading');
+const hud = document.getElementById('hud'), hudT = document.getElementById('hud-t'), hudD = document.getElementById('hud-d');
+const flowTag = document.getElementById('flowtag'), cpBar = document.getElementById('cpbar');
+const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fail(msg) { loading.textContent = msg; loading.hidden = false; }
+
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); }
+catch (e) { fail('The 3D view needs WebGL, which is turned off in this browser.'); throw e; }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(30, 1, 10, 20000);
+const controls = new OrbitControls(camera, canvas);
+Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, enablePan: false, minDistance: 350, maxDistance: 6000, autoRotateSpeed: 0.6 });
+
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -800, right: 800, top: 800, bottom: -800, near: 50, far: 5000 });
+key.shadow.camera.updateProjectionMatrix();
+key.shadow.bias = -0.0004; key.shadow.normalBias = 1.5;
+scene.add(key, key.target);
+const rim = new THREE.DirectionalLight(0xdfe6ff, 1.6);
+scene.add(rim);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x0a0a0a, 0.35));
+
+// Livery: satin white PLA, red tips / rudder / spinner, black prop.
+const sat = { roughness: 0.5, metalness: 0.0, clearcoat: 0.25, clearcoatRoughness: 0.5, envMapIntensity: 0.35 };
+const mat = {
+  white: new THREE.MeshPhysicalMaterial({ color: 0xe9e9e4, ...sat }),
+  surf:  new THREE.MeshPhysicalMaterial({ color: 0xdcdcd6, ...sat }),
+  red:   new THREE.MeshPhysicalMaterial({ color: 0xc8161e, ...sat }),
+  prop:  new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.45 }),
+  motor: new THREE.MeshStandardMaterial({ color: 0x5d626b, roughness: 0.3, metalness: 0.8 }),
+  rod:   new THREE.MeshPhysicalMaterial({ color: 0x1d1f22, roughness: 0.3, clearcoat: 0.8 }),
+  cp:    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.0 }),
+};
+function kind(n) {
+  if (/^(W3_TIP|T4_RUDDER|P6_SPINNER)/.test(n)) return 'red';
+  if (/^(W4_AILERON|T2_ELEVATOR)/.test(n)) return 'surf';
+  if (n === 'HW_PROP') return 'prop';
+  if (n === 'HW_MOTOR' || n.startsWith('P5_')) return 'motor';
+  if (n.startsWith('HW_ROD')) return 'rod';
+  return 'white';
+}
+const LABEL = {
+  F1_NOSE: ['Nose section', 'Firewall, motor wedge and the front of the battery trough'], F1B_NOSE2: ['Nose extension', 'Battery trough; carries the hatch'],
+  F2_WINGBAY: ['Wing bay', 'Saddle with four M4 captive nuts, servo bay'], F3_MID: ['Mid fuselage', 'Pushrod guides'], F4_TAILCONE: ['Tail cone', 'Stabiliser and fin slots'],
+  F5_HATCH_CANOPY: ['Hatch', 'Magnetic; lift it to change the battery'], W1_CENTER: ['Wing centre', '240 mm, four bolt bosses'], W2_MID: ['Wing mid panel', 'Carbon spar inside'],
+  W3_TIP: ['Wing tip', 'Polyhedral tip, about 8°'], W4_AILERON: ['Aileron', '200 mm, ±15°'], T1_STAB: ['Stabiliser', 'NACA 0008'], T2_ELEVATOR: ['Elevator', '±20°, joined by a 2 mm rod'],
+  T3_FIN: ['Fin', 'NACA 0009'], T4_RUDDER: ['Rudder', '±25°'], P6_SPINNER: ['Spinner', 'Ø34 mm, printed'], HW_PROP: ['Propeller', 'APC 6×4E'], HW_MOTOR: ['Motor', 'AOS Supernova 2207 1980KV'],
+  HW_ROD: ['Pushrod', 'Carbon Ø3 mm with rod ends'], P1_HORN: ['Aileron horn', 'Through-bolt printed horn'], P2_HORN: ['Elevator horn', ''], P3_HORN: ['Rudder horn', ''], P5_MOTOR_MOUNT: ['Motor wedge', 'Down- and side-thrust built in'],
+};
+const labelFor = n => LABEL[n] || LABEL[n.replace(/_(L|R)$/, '')] || LABEL[n.replace(/_(AIL|ELEV|RUD)(_L|_R)?$/, '')] || [n, ''];
+function bytes(b64) { const bin = atob(b64); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out.buffer; }
+
+// cool-to-warm colour map for Cp
+const CMAP = [[0, [0.23, 0.30, 0.75]], [0.25, [0.55, 0.69, 1.0]], [0.545, [0.87, 0.87, 0.87]], [0.75, [0.96, 0.60, 0.48]], [1, [0.71, 0.02, 0.15]]];
+function cmap(t) { for (let i = 1; i < CMAP.length; i++) if (t <= CMAP[i][0]) { const [t0, a] = CMAP[i - 1], [t1, b] = CMAP[i]; const k = (t - t0) / (t1 - t0); return a.map((v, j) => v + k * (b[j] - v)); } return CMAP[4][1]; }
+
+const group = new THREE.Group();
+scene.add(group);
+const meshes = [], rotors = [], hinged = [], fitPts = [];
+let sphere = null;
+const HERO = new THREE.Vector3(-0.70, 0.40, -0.59).normalize();
+function fitDistance() {
+  const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * 0.82, th = tv * camera.aspect;
+  const fwd = HERO.clone().negate();
+  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+  const up = new THREE.Vector3().crossVectors(right, fwd);
+  const rel = new THREE.Vector3(); let d = 0;
+  for (const p of fitPts) { rel.subVectors(p, sphere.center); d = Math.max(d, rel.dot(HERO) + Math.max(Math.abs(rel.dot(right)) / th, Math.abs(rel.dot(up)) / tv)); }
+  return THREE.MathUtils.clamp(d, controls.minDistance, controls.maxDistance);
+}
+function resetView() { if (!sphere) return; controls.target.copy(sphere.center); camera.position.copy(sphere.center).addScaledVector(HERO, fitDistance()); controls.update(); }
+
+// ---------- airflow: streamlines traced in the OpenFOAM solution; pulses travel at the local speed
+const FLOW_SPEED = 520;
+const flowU = { uTime: { value: 100 }, uRes: { value: new THREE.Vector2(1, 1) }, uWidth: { value: 1.3 * renderer.getPixelRatio() }, uPeriod: { value: 300 }, uTail: { value: 0.42 }, uBase: { value: 0.07 },
+  uSlow: { value: new THREE.Vector3(0.16, 0.36, 1.0) }, uMid: { value: new THREE.Vector3(0.21, 0.78, 1.0) }, uFast: { value: new THREE.Vector3(0.92, 0.98, 1.0) } };
+const flowMat = new THREE.ShaderMaterial({
+  uniforms: flowU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  vertexShader: `attribute vec3 aPrev; attribute vec3 aNext; attribute float aSide; attribute float aTau; attribute float aSpd; attribute float aFade;
+    uniform vec2 uRes; uniform float uWidth; varying float vTau; varying float vSpd; varying float vFade; varying float vSide;
+    void main() { mat4 pvm = projectionMatrix * modelViewMatrix; vec4 c = pvm * vec4(position, 1.0); vec4 a = pvm * vec4(aPrev, 1.0); vec4 b = pvm * vec4(aNext, 1.0);
+      vec2 asp = vec2(uRes.x / uRes.y, 1.0); vec2 d = (b.xy / b.w - a.xy / a.w) * asp; float l = length(d); d = l > 1e-6 ? d / l : vec2(1.0, 0.0);
+      c.xy += vec2(-d.y, d.x) / asp * aSide * uWidth / uRes.y * c.w; gl_Position = c; vTau = aTau; vSpd = aSpd; vFade = aFade; vSide = aSide; }`,
+  fragmentShader: `uniform float uTime; uniform float uPeriod; uniform float uTail; uniform float uBase; uniform vec3 uSlow; uniform vec3 uMid; uniform vec3 uFast;
+    varying float vTau; varying float vSpd; varying float vFade; varying float vSide;
+    void main() { float u = fract((uTime - vTau) / uPeriod); float k = clamp(1.0 - u / uTail, 0.0, 1.0);
+      vec3 col = mix(uSlow, uMid, smoothstep(0.80, 1.0, vSpd)); col = mix(col, uFast, smoothstep(1.03, 1.30, vSpd)); col = mix(col, vec3(1.0), 0.5 * pow(k, 8.0));
+      float a = (uBase + (1.0 - uBase) * k * k) * vFade * (1.0 - smoothstep(0.45, 1.0, abs(vSide))); gl_FragColor = vec4(col, a); }`,
+});
+let flowMesh = null;
+function buildFlow(doc) {
+  const P = new Int16Array(bytes(doc.pos)), T = new Uint16Array(bytes(doc.tau)), S = new Uint8Array(bytes(doc.spd)), F = new Uint8Array(bytes(doc.fade));
+  const qp = doc.q_pos, qt = doc.q_tau, lines = [];
+  let first = 0;
+  doc.counts.forEach((n, li) => { lines.push([first, n, F[li] / 255]); first += n; });
+  let nPts = 0, nSeg = 0;
+  for (const [, n] of lines) { nPts += n; nSeg += n - 1; }
+  const pos = new Float32Array(nPts * 6), prev = new Float32Array(nPts * 6), next = new Float32Array(nPts * 6);
+  const side = new Float32Array(nPts * 2), tau = new Float32Array(nPts * 2), spd = new Float32Array(nPts * 2), fade = new Float32Array(nPts * 2);
+  const index = new Uint32Array(nSeg * 6);
+  const put = (arr, v, j) => { arr[v * 3] = P[j * 3] * qp; arr[v * 3 + 1] = P[j * 3 + 1] * qp; arr[v * 3 + 2] = P[j * 3 + 2] * qp; };
+  let v = 0, e = 0;
+  for (const [s, n, lf] of lines) {
+    const tEnd = T[s + n - 1] * qt;
+    for (let i = 0; i < n; i++) {
+      const j = s + i, t = T[j] * qt;
+      const fd = lf * Math.min(1, t / 80) * Math.min(1, Math.max(0, tEnd - t) / 160);
+      for (let k = 0; k < 2; k++, v++) { put(pos, v, j); put(prev, v, s + Math.max(i - 1, 0)); put(next, v, s + Math.min(i + 1, n - 1)); side[v] = k ? 1 : -1; tau[v] = t; spd[v] = S[j] / 100; fade[v] = fd; }
+      if (i < n - 1) { const a = v - 2; index[e++] = a; index[e++] = v; index[e++] = a + 1; index[e++] = a + 1; index[e++] = v; index[e++] = v + 1; }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aPrev', new THREE.BufferAttribute(prev, 3)); g.setAttribute('aNext', new THREE.BufferAttribute(next, 3));
+  g.setAttribute('aSide', new THREE.BufferAttribute(side, 1)); g.setAttribute('aTau', new THREE.BufferAttribute(tau, 1)); g.setAttribute('aSpd', new THREE.BufferAttribute(spd, 1)); g.setAttribute('aFade', new THREE.BufferAttribute(fade, 1));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  flowMesh = new THREE.Mesh(g, flowMat); flowMesh.frustumCulled = false; scene.add(flowMesh);
+}
+function loadFlow() {
+  fetch('flow.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(doc => { buildFlow(doc); apply(); })
+    .catch(() => { btn.flow.hidden = true; flowTag.hidden = true; });
+}
+
+function resize() { const w = viewer.clientWidth, h = viewer.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.getDrawingBufferSize(flowU.uRes.value); }
+new ResizeObserver(resize).observe(viewer);
+resize();
+
+function addStage(box) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'); const rg = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  rg.addColorStop(0, '#1d1e22'); rg.addColorStop(0.5, '#0b0b0d'); rg.addColorStop(1, '#000000'); g.fillStyle = rg; g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const y = box.min.y - 60;
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1400, 96), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  disc.rotation.x = -Math.PI / 2; disc.position.set(sphere.center.x, y, sphere.center.z);
+  const catcher = new THREE.Mesh(new THREE.CircleGeometry(1400, 96), new THREE.ShadowMaterial({ opacity: 0.55 }));
+  catcher.rotation.x = -Math.PI / 2; catcher.position.set(sphere.center.x, y + 0.5, sphere.center.z); catcher.receiveShadow = true;
+  scene.add(disc, catcher);
+}
+
+// control deflections (deg): ailerons opposite, elevator up, rudder left
+const DEFL = { W4_AILERON_R: 15, W4_AILERON_L: -15, T2_ELEVATOR_R: 14, T2_ELEVATOR_L: 14, T4_RUDDER: 18 };
+let cpRange = [-1.2, 1.0];
+fetch('model.json')
+  .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+  .then(doc => {
+    if (doc.cp_range) cpRange = doc.cp_range;
+    for (const p of doc.parts) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bytes(p.pos)), 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bytes(p.nrm)), 3, true));
+      geo.setIndex(new THREE.BufferAttribute(p.idx32 ? new Uint32Array(bytes(p.idx)) : new Uint16Array(bytes(p.idx)), 1));
+      if (p.cp) {
+        const q = new Uint8Array(bytes(p.cp)), col = new Float32Array(q.length * 3);
+        for (let i = 0; i < q.length; i++) { const c = cmap(q[i] / 255); col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2]; }
+        geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      }
+      const k = kind(p.name);
+      const mesh = new THREE.Mesh(geo, mat[k]);
+      mesh.name = p.name; mesh.userData.kind = k; mesh.userData.cp = !!p.cp;
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      const rot = doc.rotors && doc.rotors[p.name];
+      if (rot) { const c = new THREE.Vector3(...rot.c); geo.translate(-c.x, -c.y, -c.z); mesh.position.copy(c); rotors.push({ mesh, dir: rot.dir }); }
+      const h = doc.hinges && doc.hinges[p.name];
+      if (h) {
+        const a = new THREE.Vector3(...h.a), b = new THREE.Vector3(...h.b);
+        geo.translate(-a.x, -a.y, -a.z); mesh.position.copy(a);
+        hinged.push({ mesh, axis: b.sub(a).normalize(), target: THREE.MathUtils.degToRad(DEFL[p.name] || 0) * h.up, cur: 0 });
+      }
+      if (!p.name.startsWith('HW_')) { const a = geo.attributes.position; for (let i = 0; i < a.count; i += 6) fitPts.push(new THREE.Vector3(a.getX(i), a.getY(i), a.getZ(i)).add(mesh.position)); }
+      meshes.push(mesh); group.add(mesh);
+    }
+    const box = new THREE.Box3().setFromObject(group);
+    sphere = box.getBoundingSphere(new THREE.Sphere());
+    key.position.copy(sphere.center).add(new THREE.Vector3(-650, 1600, 750)); key.target.position.copy(sphere.center);
+    rim.position.copy(sphere.center).add(new THREE.Vector3(1400, 550, -950));
+    addStage(box); resetView();
+    loading.hidden = true;
+    apply(); loadFlow();
+  })
+  .catch(() => fail("Couldn't load the 3D model. Reload the page to try again."));
+
+// ---------- controls
+const state = { flow: true, cp: false, deflect: false, spin: !reduce, rotate: !reduce };
+const btn = { flow: document.getElementById('btn-flow'), cp: document.getElementById('btn-cp'), deflect: document.getElementById('btn-deflect'), spin: document.getElementById('btn-spin'), rotate: document.getElementById('btn-rotate') };
+function apply() {
+  for (const m of meshes) m.material = state.cp && m.userData.cp ? mat.cp : mat[m.userData.kind];
+  controls.autoRotate = state.rotate;
+  if (flowMesh) flowMesh.visible = state.flow;
+  flowTag.hidden = !(state.flow && flowMesh);
+  cpBar.hidden = !state.cp;
+  for (const k of Object.keys(btn)) btn[k].setAttribute('aria-pressed', String(state[k]));
+}
+for (const k of Object.keys(btn)) btn[k].addEventListener('click', () => { state[k] = !state[k]; apply(); });
+document.getElementById('btn-reset').addEventListener('click', resetView);
+apply();
+
+// ---------- part names
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function showLabel(name) { if (!name) { hud.hidden = true; return; } const [t, d] = labelFor(name); hudT.textContent = t; hudD.textContent = d; hud.hidden = false; }
+function pick(x, y) { if (!group.children.length) return; const r = canvas.getBoundingClientRect(); ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); const hit = ray.intersectObjects(group.children, false)[0]; showLabel(hit ? hit.object.name : null); }
+let pending = null, down = null;
+canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || e.buttons !== 0) return; if (!pending) requestAnimationFrame(() => { pick(pending.x, pending.y); pending = null; }); pending = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) pick(e.clientX, e.clientY); down = null; });
+canvas.addEventListener('pointerleave', () => showLabel(null));
+
+// ---------- loop
+const clock = new THREE.Clock();
+const SPIN = Math.PI * 2 * 2.2;
+const q = new THREE.Quaternion();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (state.spin) for (const r of rotors) r.mesh.rotation.x += r.dir * SPIN * dt;
+  for (const hg of hinged) { const goal = state.deflect ? hg.target : 0; hg.cur += (goal - hg.cur) * (reduce ? 1 : Math.min(1, dt * 4)); hg.mesh.quaternion.copy(q.setFromAxisAngle(hg.axis, hg.cur)); }
+  if (state.flow && !reduce) flowU.uTime.value = (flowU.uTime.value + FLOW_SPEED * dt) % flowU.uPeriod.value;
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
